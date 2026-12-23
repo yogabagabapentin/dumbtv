@@ -823,7 +823,7 @@ public final class Home extends Activity {
         LinearLayout clockLine = new LinearLayout(this);
         clockLine.setOrientation(LinearLayout.HORIZONTAL);
         clockLine.setBaselineAligned(true);
-        clockLine.addView(clock, new LinearLayout.LayoutParams(dp(190), WRAP));
+        clockLine.addView(clock, new LinearLayout.LayoutParams(dp(210), WRAP));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(45), dp(45));
         iconLp.topMargin = dp(7);
         iconLp.gravity = Gravity.TOP;
@@ -835,7 +835,7 @@ public final class Home extends Activity {
         LinearLayout dateLine = new LinearLayout(this);
         dateLine.setOrientation(LinearLayout.HORIZONTAL);
         dateLine.setBaselineAligned(true);
-        dateLine.addView(date, new LinearLayout.LayoutParams(dp(190), WRAP));
+        dateLine.addView(date, new LinearLayout.LayoutParams(dp(210), WRAP));
         dateLine.addView(weatherDetail, new LinearLayout.LayoutParams(WRAP, WRAP));
         when.addView(dateLine);
         meter = new Meter(this);
