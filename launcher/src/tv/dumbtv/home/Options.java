@@ -114,7 +114,7 @@ public final class Options extends Activity {
         addSection(lists[APPEARANCE], R.string.choice_layout);
         addChoices(APPEARANCE, Config.POSITION, Config.ACCENT, Config.CHIPS, Config.LIBRARY);
         addHelp(APPEARANCE, getString(R.string.help_library, Library.FILE, media + Library.DIR + "/"));
-        addChoices(APPEARANCE, Config.ART, Config.ART_CLOCK, Config.ART_EVERY, Config.RESTART, Config.WEATHER, Config.MEMORY);
+        addChoices(APPEARANCE, Config.ART, Config.ART_CLOCK, Config.ART_EVERY, Config.RESTART, Config.WEATHER, Config.CLOCK_CARD, Config.MEMORY);
         addSection(lists[APPEARANCE], R.string.choice_background);
         addBackground(lists[APPEARANCE], media);
         if (startup != null) lists[INPUTS].addView(choice(startup));

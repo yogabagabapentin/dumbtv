@@ -130,6 +130,9 @@
     <string name="choice_clock_auto">System default</string>
     <string name="choice_clock_24h">24-hour</string>
     <string name="choice_clock_12h">12-hour</string>
+    <string name="choice_clock_card">Clock card</string>
+    <string name="choice_clock_card_on">Shown</string>
+    <string name="choice_clock_card_off">Hidden</string>
     <string name="choice_memory">Memory meter</string>
     <string name="choice_memory_off">Hidden</string>
     <string name="choice_memory_on">Visible</string>

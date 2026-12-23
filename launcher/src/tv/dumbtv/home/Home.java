@@ -14,6 +14,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.media.tv.TvInputManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -106,6 +107,7 @@ public final class Home extends Activity {
     private View shade;
     private View tint;
     private LinearLayout head;
+    private LinearLayout clockPanel;
     private TextView clock, date;
     private Weather weather;
     private WeatherIcon weatherIcon;
@@ -808,8 +810,8 @@ public final class Home extends Activity {
         head.setClipToPadding(false);
         head.setGravity(Gravity.TOP);
         head.setPadding(dp(56), 0, dp(56), dp(12));
-        LinearLayout when = new LinearLayout(this);
-        when.setOrientation(LinearLayout.VERTICAL);
+        clockPanel = new LinearLayout(this);
+        clockPanel.setOrientation(LinearLayout.VERTICAL);
         clock = Ui.text(this, 52, Ui.TEXT, Ui.LIGHT);
         date = Ui.text(this, 15, Ui.MUTED, Ui.MEDIUM);
         date.setPadding(dp(2), dp(8), 0, 0);
@@ -831,13 +833,13 @@ public final class Home extends Activity {
         LinearLayout.LayoutParams tempLp = new LinearLayout.LayoutParams(WRAP, WRAP);
         tempLp.leftMargin = dp(8);
         clockLine.addView(weatherTemp, tempLp);
-        when.addView(clockLine);
+        clockPanel.addView(clockLine);
         LinearLayout dateLine = new LinearLayout(this);
         dateLine.setOrientation(LinearLayout.HORIZONTAL);
         dateLine.setBaselineAligned(true);
         dateLine.addView(date, new LinearLayout.LayoutParams(dp(210), WRAP));
         dateLine.addView(weatherDetail, new LinearLayout.LayoutParams(WRAP, WRAP));
-        when.addView(dateLine);
+        clockPanel.addView(dateLine);
         meter = new Meter(this);
         meter.setWords(getString(R.string.meter_title), getString(R.string.meter_free),
                 getString(R.string.meter_low));
@@ -845,8 +847,14 @@ public final class Home extends Activity {
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(WRAP, WRAP);
         under.topMargin = dp(12);
         under.leftMargin = dp(2);
-        when.addView(meter, under);
-        head.addView(when, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        clockPanel.addView(meter, under);
+        // The holder takes the free width so the corner chips stay right, while the clock plate
+        // itself is only as wide as the time and weather.
+        LinearLayout clockHolder = new LinearLayout(this);
+        clockHolder.setOrientation(LinearLayout.HORIZONTAL);
+        clockHolder.setGravity(Gravity.START);
+        clockHolder.addView(clockPanel, new LinearLayout.LayoutParams(WRAP, WRAP));
+        head.addView(clockHolder, new LinearLayout.LayoutParams(0, WRAP, 1f));
         restartChip = chip(getString(R.string.restart), R.drawable.chip_restart, R.drawable.chip_restart_mark,
                 v -> openRestart());
         head.addView(restartChip);
@@ -1003,6 +1011,7 @@ public final class Home extends Activity {
         if (!"on".equals(cfg.get(Config.RESTART))) restartChip.setVisibility(View.GONE);
         meter.setVisibility("on".equals(cfg.get(Config.MEMORY)) ? View.VISIBLE : View.GONE);
         setWeatherVisible(!"off".equals(cfg.get(Config.WEATHER)) && weather != null);
+        applyClockCard();
         meter.setAccent(accent);
         hero.setAccent(accent);
         spacer.setVisibility(atBottom() ? View.VISIBLE : View.GONE);
@@ -1377,6 +1386,19 @@ public final class Home extends Activity {
     }
 
     /** Shows the cached reading at once, then fetches a fresh one if it is stale. */
+    /** Rounded dark plate behind the clock and weather so they do not float over the background. */
+    private void applyClockCard() {
+        if ("on".equals(cfg.get(Config.CLOCK_CARD))) {
+            GradientDrawable plate = Ui.round(0xE61C1D21, dp(18));
+            plate.setStroke(dp(1), 0x1FFFFFFF);
+            clockPanel.setBackground(plate);
+            clockPanel.setPadding(dp(22), dp(12), dp(22), dp(16));
+        } else {
+            clockPanel.setBackground(null);
+            clockPanel.setPadding(0, 0, 0, 0);
+        }
+    }
+
     private void refreshWeather() {
         if ("off".equals(cfg.get(Config.WEATHER))) {
             setWeatherVisible(false);
