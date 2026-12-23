@@ -87,6 +87,14 @@ public final class Home extends Activity {
     private static final long WAKE_WINDOW_MS = 10_000;
     static volatile boolean stayHome;
     private final Runnable idle = this::idleInput;
+    private final Runnable weatherTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) return;
+            refreshWeather();
+            ui.postDelayed(this, 20 * 60_000L);
+        }
+    };
     private boolean resumed, landed, unlockOpened;
     private String lastFocusedKind;
     private final Map<String, String> lastIds = new HashMap<>();
@@ -99,6 +107,12 @@ public final class Home extends Activity {
     private View tint;
     private LinearLayout head;
     private TextView clock, date;
+    private Weather weather;
+    private WeatherIcon weatherIcon;
+    private TextView weatherTemp, weatherDetail;
+    private final ExecutorService weatherIo = Executors.newSingleThreadExecutor();
+    private boolean weatherBusy;
+    private long weatherAttemptAt;
     private Meter meter;
     private Row apps, allApps, inputs;
     private Hero hero;
@@ -353,6 +367,13 @@ public final class Home extends Activity {
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(time, f);
         tick();
+        ui.removeCallbacks(weatherTick);
+        if (!"off".equals(cfg.get(Config.WEATHER))) {
+            refreshWeather();
+            ui.postDelayed(weatherTick, 20 * 60_000L);
+        } else {
+            setWeatherVisible(false);
+        }
         current = this;
         if (!wakeInput()) scheduleIdle(true);
     }
@@ -454,6 +475,7 @@ public final class Home extends Activity {
         inFront = false;
         if (current == this) current = null;
         ui.removeCallbacks(idle);
+        ui.removeCallbacks(weatherTick);
         hero.stop();
         aurora.stop();
         backdrop.pause();
@@ -469,6 +491,7 @@ public final class Home extends Activity {
         if (tv != null) tv.unregisterCallback(inputWatch);
         io.shutdownNow();
         colorIo.shutdownNow();
+        weatherIo.shutdownNow();
         super.onDestroy();
     }
 
@@ -790,8 +813,31 @@ public final class Home extends Activity {
         clock = Ui.text(this, 52, Ui.TEXT, Ui.LIGHT);
         date = Ui.text(this, 15, Ui.MUTED, Ui.MEDIUM);
         date.setPadding(dp(2), dp(8), 0, 0);
-        when.addView(clock);
-        when.addView(date);
+        weatherTemp = Ui.text(this, 50, Ui.TEXT, Ui.LIGHT);
+        weatherTemp.setVisibility(View.GONE);
+        weatherDetail = Ui.text(this, 15, Ui.MUTED, Ui.MEDIUM);
+        weatherDetail.setPadding(0, dp(8), 0, 0);
+        weatherDetail.setVisibility(View.GONE);
+        weatherIcon = new WeatherIcon(this);
+        weatherIcon.setVisibility(View.GONE);
+        LinearLayout clockLine = new LinearLayout(this);
+        clockLine.setOrientation(LinearLayout.HORIZONTAL);
+        clockLine.setBaselineAligned(true);
+        clockLine.addView(clock, new LinearLayout.LayoutParams(dp(190), WRAP));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(45), dp(45));
+        iconLp.topMargin = dp(7);
+        iconLp.gravity = Gravity.TOP;
+        clockLine.addView(weatherIcon, iconLp);
+        LinearLayout.LayoutParams tempLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        tempLp.leftMargin = dp(8);
+        clockLine.addView(weatherTemp, tempLp);
+        when.addView(clockLine);
+        LinearLayout dateLine = new LinearLayout(this);
+        dateLine.setOrientation(LinearLayout.HORIZONTAL);
+        dateLine.setBaselineAligned(true);
+        dateLine.addView(date, new LinearLayout.LayoutParams(dp(190), WRAP));
+        dateLine.addView(weatherDetail, new LinearLayout.LayoutParams(WRAP, WRAP));
+        when.addView(dateLine);
         meter = new Meter(this);
         meter.setWords(getString(R.string.meter_title), getString(R.string.meter_free),
                 getString(R.string.meter_low));
@@ -956,6 +1002,7 @@ public final class Home extends Activity {
         if (!"on".equals(cfg.get(Config.ART))) artChip.setVisibility(View.GONE);
         if (!"on".equals(cfg.get(Config.RESTART))) restartChip.setVisibility(View.GONE);
         meter.setVisibility("on".equals(cfg.get(Config.MEMORY)) ? View.VISIBLE : View.GONE);
+        setWeatherVisible(!"off".equals(cfg.get(Config.WEATHER)) && weather != null);
         meter.setAccent(accent);
         hero.setAccent(accent);
         spacer.setVisibility(atBottom() ? View.VISIBLE : View.GONE);
@@ -1319,6 +1366,67 @@ public final class Home extends Activity {
         landed = apps.tiles().getChildCount() > 0 || allApps.tiles().getChildCount() > 0;
         if (first == null) first = chips.get(0);
         first.requestFocus();
+    }
+
+    private static double coord(String s, double fallback) {
+        try {
+            return Double.parseDouble(s.trim());
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    /** Shows the cached reading at once, then fetches a fresh one if it is stale. */
+    private void refreshWeather() {
+        if ("off".equals(cfg.get(Config.WEATHER))) {
+            setWeatherVisible(false);
+            return;
+        }
+        if (weather == null) weather = Weather.load(this);
+        if (weather != null) showWeather(weather);
+        long now = System.currentTimeMillis();
+        boolean stale = weather == null || now - weather.fetchedAt > 15 * 60_000L;
+        if (!stale || weatherBusy || now - weatherAttemptAt < 60_000L) return;
+        weatherAttemptAt = now;
+        weatherBusy = true;
+        double lat = coord(cfg.get("weather_lat", Double.toString(Weather.LAT)), Weather.LAT);
+        double lon = coord(cfg.get("weather_lon", Double.toString(Weather.LON)), Weather.LON);
+        weatherIo.execute(() -> {
+            Weather fresh = null;
+            try {
+                fresh = Weather.fetch(lat, lon);
+                fresh.save(this);
+            } catch (Exception e) {
+                Log.i("dumbtv", "weather fetch failed: " + e.getClass().getSimpleName());
+            }
+            final Weather got = fresh;
+            ui.post(() -> {
+                weatherBusy = false;
+                if (got != null && !isDestroyed()) {
+                    weather = got;
+                    showWeather(got);
+                }
+            });
+        });
+    }
+
+    private void showWeather(Weather w) {
+        if ("off".equals(cfg.get(Config.WEATHER))) {
+            setWeatherVisible(false);
+            return;
+        }
+        weatherIcon.setWeather(w.code, w.day);
+        weatherIcon.setContentDescription(w.condition());
+        weatherTemp.setText(w.temp + "\u00b0");
+        weatherDetail.setText(w.condition() + "  \u00b7  H " + w.high + "\u00b0  L " + w.low + "\u00b0");
+        setWeatherVisible(true);
+    }
+
+    private void setWeatherVisible(boolean on) {
+        int v = on ? View.VISIBLE : View.GONE;
+        weatherIcon.setVisibility(v);
+        weatherTemp.setVisibility(v);
+        weatherDetail.setVisibility(v);
     }
 
     private void tick() {

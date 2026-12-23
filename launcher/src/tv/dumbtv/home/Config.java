@@ -104,6 +104,10 @@ final class Config {
     static final Choice MEMORY = new Choice("memory", "Memory meter", "off",
             new String[] {"off", "on"},
             new String[] {"Hidden", "Visible"});
+    /** Current conditions from Open-Meteo beside the clock (weather_lat / weather_lon override the default). */
+    static final Choice WEATHER = new Choice("weather", "Weather", "on",
+            new String[] {"on", "off"},
+            new String[] {"Shown", "Hidden"});
     static final Choice INPUTS = new Choice("inputs", "Inputs section", "on",
             new String[] {"on", "off"},
             new String[] {"Visible", "Hidden"});
@@ -156,7 +160,7 @@ final class Config {
     static final Choice KEEP_SCREEN_ON = new Choice("keep_screen_on", "Sleep after", "default",
             new String[] {"default", "5", "10", "15", "20", "25", "30", "40", "50", "60", "120", "180", "always"},
             new String[] {"System default", "5 min", "10 min", "15 min", "20 min", "25 min", "30 min", "40 min", "50 min", "1 h", "2 h", "3 h", "Never"});
-    static final Choice[] CHOICES = {ACCENT, TILES, LAYOUT, POSITION, ORDER, ALL_APPS, LABELS, CLOCK, MEMORY, INPUTS, SWITCH, BACKGROUND, DIM, ROTATE, LOCK, TILE_STYLE, TILE_FILL, CHIPS, LIBRARY, ART, ART_CLOCK, ART_EVERY, RESTART, KEEP_SCREEN_ON};
+    static final Choice[] CHOICES = {ACCENT, TILES, LAYOUT, POSITION, ORDER, ALL_APPS, LABELS, CLOCK, WEATHER, MEMORY, INPUTS, SWITCH, BACKGROUND, DIM, ROTATE, LOCK, TILE_STYLE, TILE_FILL, CHIPS, LIBRARY, ART, ART_CLOCK, ART_EVERY, RESTART, KEEP_SCREEN_ON};
 
     static boolean hours24(String clock, boolean system24h) {
         return "24h".equals(clock) || "auto".equals(clock) && system24h;
