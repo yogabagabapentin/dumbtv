@@ -112,6 +112,14 @@ final class Config {
     static final Choice CLOCK_CARD = new Choice("clock_card", "Clock card", "on",
             new String[] {"on", "off"},
             new String[] {"Shown", "Hidden"});
+    /** Next-three-days forecast block beside the clock card. */
+    static final Choice FORECAST = new Choice("forecast", "Forecast", "on",
+            new String[] {"on", "off"},
+            new String[] {"Shown", "Hidden"});
+    /** pi-pc / Pi-hole / backup status chips under the Inputs row. */
+    static final Choice STATUS = new Choice("status", "System status", "on",
+            new String[] {"on", "off"},
+            new String[] {"Shown", "Hidden"});
     static final Choice INPUTS = new Choice("inputs", "Inputs section", "on",
             new String[] {"on", "off"},
             new String[] {"Visible", "Hidden"});
@@ -164,7 +172,7 @@ final class Config {
     static final Choice KEEP_SCREEN_ON = new Choice("keep_screen_on", "Sleep after", "default",
             new String[] {"default", "5", "10", "15", "20", "25", "30", "40", "50", "60", "120", "180", "always"},
             new String[] {"System default", "5 min", "10 min", "15 min", "20 min", "25 min", "30 min", "40 min", "50 min", "1 h", "2 h", "3 h", "Never"});
-    static final Choice[] CHOICES = {ACCENT, TILES, LAYOUT, POSITION, ORDER, ALL_APPS, LABELS, CLOCK, WEATHER, CLOCK_CARD, MEMORY, INPUTS, SWITCH, BACKGROUND, DIM, ROTATE, LOCK, TILE_STYLE, TILE_FILL, CHIPS, LIBRARY, ART, ART_CLOCK, ART_EVERY, RESTART, KEEP_SCREEN_ON};
+    static final Choice[] CHOICES = {ACCENT, TILES, LAYOUT, POSITION, ORDER, ALL_APPS, LABELS, CLOCK, WEATHER, CLOCK_CARD, FORECAST, STATUS, MEMORY, INPUTS, SWITCH, BACKGROUND, DIM, ROTATE, LOCK, TILE_STYLE, TILE_FILL, CHIPS, LIBRARY, ART, ART_CLOCK, ART_EVERY, RESTART, KEEP_SCREEN_ON};
 
     static boolean hours24(String clock, boolean system24h) {
         return "24h".equals(clock) || "auto".equals(clock) && system24h;

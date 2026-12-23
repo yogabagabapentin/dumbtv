@@ -133,6 +133,12 @@
     <string name="choice_clock_card">Clock card</string>
     <string name="choice_clock_card_on">Shown</string>
     <string name="choice_clock_card_off">Hidden</string>
+    <string name="choice_forecast">Forecast</string>
+    <string name="choice_forecast_on">Shown</string>
+    <string name="choice_forecast_off">Hidden</string>
+    <string name="choice_status">System status</string>
+    <string name="choice_status_on">Shown</string>
+    <string name="choice_status_off">Hidden</string>
     <string name="choice_memory">Memory meter</string>
     <string name="choice_memory_off">Hidden</string>
     <string name="choice_memory_on">Visible</string>

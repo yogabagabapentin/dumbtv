@@ -96,6 +96,14 @@ public final class Home extends Activity {
             ui.postDelayed(this, 20 * 60_000L);
         }
     };
+    private final Runnable statusTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) return;
+            refreshStatus();
+            ui.postDelayed(this, 5 * 60_000L);
+        }
+    };
     private boolean resumed, landed, unlockOpened;
     private String lastFocusedKind;
     private final Map<String, String> lastIds = new HashMap<>();
@@ -112,9 +120,20 @@ public final class Home extends Activity {
     private Weather weather;
     private WeatherIcon weatherIcon;
     private TextView weatherTemp, weatherDetail;
+    private LinearLayout forecastPanel;
+    private final TextView[] forecastDay = new TextView[3];
+    private final TextView[] forecastHigh = new TextView[3];
+    private final TextView[] forecastLow = new TextView[3];
+    private final WeatherIcon[] forecastIcon = new WeatherIcon[3];
+    private LinearLayout statusPanel;
+    private TextView[] statusValues;
+    private SystemStatus status;
     private final ExecutorService weatherIo = Executors.newSingleThreadExecutor();
+    private final ExecutorService statusIo = Executors.newSingleThreadExecutor();
     private boolean weatherBusy;
     private long weatherAttemptAt;
+    private boolean statusBusy;
+    private long statusAttemptAt;
     private Meter meter;
     private Row apps, allApps, inputs;
     private Hero hero;
@@ -370,11 +389,18 @@ public final class Home extends Activity {
         registerReceiver(time, f);
         tick();
         ui.removeCallbacks(weatherTick);
-        if (!"off".equals(cfg.get(Config.WEATHER))) {
+        ui.removeCallbacks(statusTick);
+        if (!"off".equals(cfg.get(Config.WEATHER)) || "on".equals(cfg.get(Config.FORECAST))) {
             refreshWeather();
             ui.postDelayed(weatherTick, 20 * 60_000L);
         } else {
             setWeatherVisible(false);
+        }
+        if ("on".equals(cfg.get(Config.STATUS))) {
+            refreshStatus();
+            ui.postDelayed(statusTick, 5 * 60_000L);
+        } else {
+            statusPanel.setVisibility(View.GONE);
         }
         current = this;
         if (!wakeInput()) scheduleIdle(true);
@@ -478,6 +504,7 @@ public final class Home extends Activity {
         if (current == this) current = null;
         ui.removeCallbacks(idle);
         ui.removeCallbacks(weatherTick);
+        ui.removeCallbacks(statusTick);
         hero.stop();
         aurora.stop();
         backdrop.pause();
@@ -494,6 +521,7 @@ public final class Home extends Activity {
         io.shutdownNow();
         colorIo.shutdownNow();
         weatherIo.shutdownNow();
+        statusIo.shutdownNow();
         super.onDestroy();
     }
 
@@ -852,8 +880,10 @@ public final class Home extends Activity {
         // itself is only as wide as the time and weather.
         LinearLayout clockHolder = new LinearLayout(this);
         clockHolder.setOrientation(LinearLayout.HORIZONTAL);
-        clockHolder.setGravity(Gravity.START);
+        clockHolder.setGravity(Gravity.TOP);
+        clockHolder.setBaselineAligned(false);
         clockHolder.addView(clockPanel, new LinearLayout.LayoutParams(WRAP, WRAP));
+        addForecastCard(clockHolder);
         head.addView(clockHolder, new LinearLayout.LayoutParams(0, WRAP, 1f));
         restartChip = chip(getString(R.string.restart), R.drawable.chip_restart, R.drawable.chip_restart_mark,
                 v -> openRestart());
@@ -889,7 +919,114 @@ public final class Home extends Activity {
         allApps = new Row(Catalog.ALL_APPS, getString(R.string.row_all_apps), column);
         allApps.setVisible(false);
         inputs = new Row(Catalog.INPUTS, getString(R.string.row_inputs), column);
+        buildStatusBar(column);
         return root;
+    }
+
+    /** Rounded dark plate shared by the clock, forecast and status cards. */
+    private GradientDrawable plate() {
+        GradientDrawable plate = Ui.round(0xE61C1D21, dp(18));
+        plate.setStroke(dp(1), 0x1FFFFFFF);
+        return plate;
+    }
+
+    /** The next-three-days forecast card beside the clock; same height as the clock card. */
+    private void addForecastCard(LinearLayout holder) {
+        forecastPanel = new LinearLayout(this);
+        forecastPanel.setOrientation(LinearLayout.VERTICAL);
+        forecastPanel.setBackground(plate());
+        forecastPanel.setPadding(dp(18), dp(12), dp(18), dp(14));
+        TextView title = Ui.text(this, 12, Ui.FAINT, Ui.MEDIUM);
+        title.setText("FORECAST");
+        title.setLetterSpacing(0.14f);
+        forecastPanel.addView(title);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBaselineAligned(false);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        rowLp.topMargin = dp(6);
+        forecastPanel.addView(row, rowLp);
+        for (int i = 0; i < 3; i++) {
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            forecastDay[i] = Ui.text(this, 12, Ui.MUTED, Ui.MEDIUM);
+            forecastDay[i].setGravity(Gravity.CENTER);
+            forecastDay[i].setText("\u2014");
+            col.addView(forecastDay[i]);
+            forecastIcon[i] = new WeatherIcon(this);
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+            iconLp.topMargin = dp(4);
+            col.addView(forecastIcon[i], iconLp);
+            LinearLayout temps = new LinearLayout(this);
+            temps.setOrientation(LinearLayout.HORIZONTAL);
+            temps.setBaselineAligned(true);
+            forecastHigh[i] = Ui.text(this, 15, Ui.TEXT, Ui.MEDIUM);
+            forecastHigh[i].setText("\u2014");
+            forecastLow[i] = Ui.text(this, 12, Ui.MUTED, Ui.MEDIUM);
+            forecastLow[i].setText("");
+            LinearLayout.LayoutParams lowLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            lowLp.leftMargin = dp(5);
+            temps.addView(forecastHigh[i]);
+            temps.addView(forecastLow[i], lowLp);
+            LinearLayout.LayoutParams tempsLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            tempsLp.topMargin = dp(3);
+            col.addView(temps, tempsLp);
+            row.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(246), WRAP);
+        lp.leftMargin = dp(12);
+        holder.addView(forecastPanel, lp);
+        // Keep the forecast card exactly as tall as the clock card when clock text metrics change.
+        clockPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int h = b - t;
+            ViewGroup.LayoutParams flp = forecastPanel.getLayoutParams();
+            if (flp != null && flp.height != h) {
+                flp.height = h;
+                forecastPanel.setLayoutParams(flp);
+            }
+        });
+    }
+
+    /** Host status chips (pi-pc, uptime, disk, Pi-hole, backup) in a slim card under Inputs. */
+    private void buildStatusBar(LinearLayout parent) {
+        statusPanel = new LinearLayout(this);
+        statusPanel.setOrientation(LinearLayout.HORIZONTAL);
+        statusPanel.setGravity(Gravity.CENTER_VERTICAL);
+        statusPanel.setBackground(plate());
+        statusPanel.setPadding(dp(22), dp(8), dp(22), dp(8));
+        TextView title = Ui.text(this, 12, Ui.FAINT, Ui.MEDIUM);
+        title.setText("SYSTEM");
+        title.setLetterSpacing(0.14f);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        titleLp.rightMargin = dp(6);
+        statusPanel.addView(title, titleLp);
+        String[] labels = {"pi-pc", "uptime", "disk", "Pi-hole", "backup"};
+        statusValues = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            LinearLayout pill = new LinearLayout(this);
+            pill.setOrientation(LinearLayout.HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setBackground(Ui.round(0x14FFFFFF, dp(13)));
+            pill.setPadding(dp(12), dp(5), dp(12), dp(5));
+            TextView label = Ui.text(this, 12, Ui.MUTED, Ui.MEDIUM);
+            label.setText(labels[i]);
+            TextView value = Ui.text(this, 12, Ui.TEXT, Ui.MEDIUM);
+            value.setText("\u2014");
+            LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            valueLp.leftMargin = dp(6);
+            pill.addView(label);
+            pill.addView(value, valueLp);
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+            pillLp.leftMargin = dp(8);
+            statusPanel.addView(pill, pillLp);
+            statusValues[i] = value;
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        lp.leftMargin = dp(56);
+        lp.rightMargin = dp(56);
+        lp.topMargin = dp(2);
+        parent.addView(statusPanel, lp);
     }
 
     /**
@@ -1012,6 +1149,8 @@ public final class Home extends Activity {
         meter.setVisibility("on".equals(cfg.get(Config.MEMORY)) ? View.VISIBLE : View.GONE);
         setWeatherVisible(!"off".equals(cfg.get(Config.WEATHER)) && weather != null);
         applyClockCard();
+        forecastPanel.setVisibility("on".equals(cfg.get(Config.FORECAST)) ? View.VISIBLE : View.GONE);
+        statusPanel.setVisibility("on".equals(cfg.get(Config.STATUS)) ? View.VISIBLE : View.GONE);
         meter.setAccent(accent);
         hero.setAccent(accent);
         spacer.setVisibility(atBottom() ? View.VISIBLE : View.GONE);
@@ -1389,9 +1528,7 @@ public final class Home extends Activity {
     /** Rounded dark plate behind the clock and weather so they do not float over the background. */
     private void applyClockCard() {
         if ("on".equals(cfg.get(Config.CLOCK_CARD))) {
-            GradientDrawable plate = Ui.round(0xE61C1D21, dp(18));
-            plate.setStroke(dp(1), 0x1FFFFFFF);
-            clockPanel.setBackground(plate);
+            clockPanel.setBackground(plate());
             clockPanel.setPadding(dp(22), dp(12), dp(22), dp(16));
         } else {
             clockPanel.setBackground(null);
@@ -1400,14 +1537,16 @@ public final class Home extends Activity {
     }
 
     private void refreshWeather() {
-        if ("off".equals(cfg.get(Config.WEATHER))) {
+        boolean weatherOn = !"off".equals(cfg.get(Config.WEATHER));
+        boolean forecastOn = "on".equals(cfg.get(Config.FORECAST));
+        if (!weatherOn && !forecastOn) {
             setWeatherVisible(false);
             return;
         }
         if (weather == null) weather = Weather.load(this);
         if (weather != null) showWeather(weather);
         long now = System.currentTimeMillis();
-        boolean stale = weather == null || now - weather.fetchedAt > 15 * 60_000L;
+        boolean stale = weather == null || weather.days.length == 0 || now - weather.fetchedAt > 15 * 60_000L;
         if (!stale || weatherBusy || now - weatherAttemptAt < 60_000L) return;
         weatherAttemptAt = now;
         weatherBusy = true;
@@ -1435,13 +1574,31 @@ public final class Home extends Activity {
     private void showWeather(Weather w) {
         if ("off".equals(cfg.get(Config.WEATHER))) {
             setWeatherVisible(false);
-            return;
+        } else {
+            weatherIcon.setWeather(w.code, w.day);
+            weatherIcon.setContentDescription(w.condition());
+            weatherTemp.setText(w.temp + "\u00b0");
+            weatherDetail.setText(w.condition() + "  \u00b7  H " + w.high + "\u00b0  L " + w.low + "\u00b0");
+            setWeatherVisible(true);
         }
-        weatherIcon.setWeather(w.code, w.day);
-        weatherIcon.setContentDescription(w.condition());
-        weatherTemp.setText(w.temp + "\u00b0");
-        weatherDetail.setText(w.condition() + "  \u00b7  H " + w.high + "\u00b0  L " + w.low + "\u00b0");
-        setWeatherVisible(true);
+        showForecast(w);
+    }
+
+    private void showForecast(Weather w) {
+        for (int i = 0; i < 3; i++) {
+            if (i < w.days.length) {
+                Weather.Day d = w.days[i];
+                forecastDay[i].setText(d.label.isEmpty() ? "\u2014" : d.label);
+                forecastHigh[i].setText(d.high + "\u00b0");
+                forecastLow[i].setText(d.low + "\u00b0");
+                forecastIcon[i].setWeather(d.code, true);
+                forecastIcon[i].setContentDescription(Weather.condition(d.code));
+            } else {
+                forecastDay[i].setText("\u2014");
+                forecastHigh[i].setText("\u2014");
+                forecastLow[i].setText("");
+            }
+        }
     }
 
     private void setWeatherVisible(boolean on) {
@@ -1449,6 +1606,70 @@ public final class Home extends Activity {
         weatherIcon.setVisibility(v);
         weatherTemp.setVisibility(v);
         weatherDetail.setVisibility(v);
+    }
+
+    private void refreshStatus() {
+        if (!"on".equals(cfg.get(Config.STATUS))) {
+            statusPanel.setVisibility(View.GONE);
+            return;
+        }
+        if (status == null) status = SystemStatus.load(this);
+        if (status != null) showStatus(status);
+        long now = System.currentTimeMillis();
+        boolean stale = status == null || now - status.fetchedAt > 10 * 60_000L;
+        if (!stale || statusBusy || now - statusAttemptAt < 60_000L) return;
+        statusAttemptAt = now;
+        statusBusy = true;
+        String url = cfg.get("status_url", SystemStatus.URL);
+        statusIo.execute(() -> {
+            SystemStatus fresh = null;
+            try {
+                fresh = SystemStatus.fetch(url);
+                fresh.save(this);
+            } catch (Exception e) {
+                Log.i("dumbtv", "status fetch failed: " + e.getClass().getSimpleName());
+            }
+            final SystemStatus got = fresh;
+            ui.post(() -> {
+                statusBusy = false;
+                if (got != null && !isDestroyed()) {
+                    status = got;
+                    showStatus(got);
+                }
+            });
+        });
+    }
+
+    private void showStatus(SystemStatus s) {
+        if (statusValues == null) return;
+        statusValues[0].setText(Double.isNaN(s.tempC) ? "\u2014" : Math.round(s.tempC) + "\u00b0C");
+        statusValues[1].setText(s.uptimeS >= 0 ? formatUptime(s.uptimeS) : "\u2014");
+        statusValues[2].setText(s.diskFreeBytes >= 0 ? formatDisk(s.diskFreeBytes) : "\u2014");
+        statusValues[3].setText(s.piholeDomains >= 0 ? formatCount(s.piholeDomains) : "\u2014");
+        statusValues[4].setText(s.backupAgeS >= 0 ? formatAge(s.backupAgeS) : "\u2014");
+    }
+
+    static String formatUptime(long s) {
+        long d = s / 86400, h = (s % 86400) / 3600, m = (s % 3600) / 60;
+        if (d > 0) return d + "d " + h + "h";
+        if (h > 0) return h + "h " + m + "m";
+        return m + "m";
+    }
+
+    static String formatDisk(long bytes) {
+        return String.format(Locale.US, "%.0f GB free", bytes / 1073741824.0);
+    }
+
+    static String formatCount(long n) {
+        if (n >= 1000000) return String.format(Locale.US, "%.1fM blocked", n / 1000000.0);
+        if (n >= 1000) return String.format(Locale.US, "%.0fk blocked", n / 1000.0);
+        return n + " blocked";
+    }
+
+    static String formatAge(long s) {
+        if (s < 3600) return Math.max(1, s / 60) + "m ago";
+        if (s < 86400) return (s / 3600) + "h ago";
+        return (s / 86400) + "d ago";
     }
 
     private void tick() {
