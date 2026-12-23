@@ -935,7 +935,7 @@ public final class Home extends Activity {
         forecastPanel = new LinearLayout(this);
         forecastPanel.setOrientation(LinearLayout.VERTICAL);
         forecastPanel.setBackground(plate());
-        forecastPanel.setPadding(dp(18), dp(12), dp(18), dp(14));
+        forecastPanel.setPadding(dp(18), dp(10), dp(18), dp(10));
         TextView title = Ui.text(this, 12, Ui.FAINT, Ui.MEDIUM);
         title.setText("FORECAST");
         title.setLetterSpacing(0.14f);
@@ -944,7 +944,7 @@ public final class Home extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        rowLp.topMargin = dp(6);
+        rowLp.topMargin = dp(4);
         forecastPanel.addView(row, rowLp);
         for (int i = 0; i < 3; i++) {
             LinearLayout col = new LinearLayout(this);
@@ -956,7 +956,7 @@ public final class Home extends Activity {
             col.addView(forecastDay[i]);
             forecastIcon[i] = new WeatherIcon(this);
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
-            iconLp.topMargin = dp(4);
+            iconLp.topMargin = dp(3);
             col.addView(forecastIcon[i], iconLp);
             LinearLayout temps = new LinearLayout(this);
             temps.setOrientation(LinearLayout.HORIZONTAL);
@@ -970,7 +970,7 @@ public final class Home extends Activity {
             temps.addView(forecastHigh[i]);
             temps.addView(forecastLow[i], lowLp);
             LinearLayout.LayoutParams tempsLp = new LinearLayout.LayoutParams(WRAP, WRAP);
-            tempsLp.topMargin = dp(3);
+            tempsLp.topMargin = dp(2);
             col.addView(temps, tempsLp);
             row.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
         }
